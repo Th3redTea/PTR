@@ -1,0 +1,147 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+model User {
+  id             String   @id @default(cuid())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  email          String   @unique
+  name           String?
+  avatarUrl      String?
+
+  // OAuth identities
+  accounts       Account[]
+
+  // Refresh token rotation (server-side store)
+  refreshTokens  RefreshToken[]
+
+  memberships    Membership[]
+  findings       Finding[] @relation("FindingAuthor")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          String
+  providerAccountId String
+  accessToken       String?
+  refreshToken      String?
+
+  @@unique([provider, providerAccountId])
+}
+
+model Organization {
+  id          String        @id @default(cuid())
+  name        String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  memberships Membership[]
+  projects    Project[]
+}
+
+model Membership {
+  id        String        @id @default(cuid())
+  userId    String
+  orgId     String
+  role      Role
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org       Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, orgId])
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+model Project {
+  id           String        @id @default(cuid())
+  orgId        String
+  name         String
+  clientName   String?
+  startDate    DateTime?
+  endDate      DateTime?
+  description  String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  org          Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  findings     Finding[]
+}
+
+model Finding {
+  id           String   @id @default(cuid())
+  projectId    String
+  title        String
+  severity     Severity
+  cvss         Float?
+  description  String
+  impact       String?
+  likelihood   String?
+  reproduction String?
+  remediation  String?
+  references   String?
+  status       FindingStatus @default(OPEN)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  authorId     String?
+  author       User?    @relation("FindingAuthor", fields: [authorId], references: [id])
+  evidence     Evidence[]
+}
+
+enum Severity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  INFO
+}
+
+enum FindingStatus {
+  OPEN
+  IN_PROGRESS
+  REMEDIATED
+  RISK_ACCEPTED
+}
+
+model Evidence {
+  id        String   @id @default(cuid())
+  findingId String
+  label     String?
+  path      String   // local path or S3 key
+  mimeType  String
+  createdAt DateTime @default(now())
+
+  finding   Finding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
